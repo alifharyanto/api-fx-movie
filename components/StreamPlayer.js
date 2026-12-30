@@ -1616,9 +1616,7 @@ export default function StreamPlayer({
     }
 
     lastTapRef.current = { time: now, side };
-    if (e.pointerType === 'mouse' && controlsVisible && ready) {
-      togglePlay();
-    } else if (controlsVisible && playing) {
+    if (controlsVisible && playing) {
       setControlsVisible(false);
     } else {
       showControls(true);
@@ -1802,9 +1800,15 @@ export default function StreamPlayer({
         </div>
       ) : null}
 
-      {/* Tap surface (hidden when locked) */}
+      {/* Tap surface — seluruh area layar langsung responsif untuk tampil/sembunyikan kontrol */}
       {ready && !error && !locked && !activeModal ? (
-        <div className="fx-tap-layer" onPointerUp={onStageTap} />
+        <div
+          className="fx-tap-layer"
+          role="button"
+          tabIndex={-1}
+          aria-label="Tampilkan kontrol"
+          onClick={onStageTap}
+        />
       ) : null}
 
       {/* Lock overlay */}
