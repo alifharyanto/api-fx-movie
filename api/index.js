@@ -54,11 +54,22 @@ async function getStream(id, season, episode) {
   if (!res.ok) throw new Error(`vidlink API returned ${res.status}`);
   const data = await res.json();
   const stream = data?.stream;
-  if (!stream?.playlist) throw new Error('No playlist in Vidlink response');
+  const playlist = stream?.playlist || data?.playlist;
+  const qualities = stream?.qualities;
+  const mpdQuality = qualities && typeof qualities === 'object'
+    ? Object.values(qualities).find(item => item?.url && /\.mpd(?:\?|$)/i.test(item.url))
+    : null;
+  const url = typeof playlist === 'string' && playlist
+    ? playlist
+    : mpdQuality?.url;
+  if (!url) {
+    const fields = Object.keys(stream || {}).join(', ') || Object.keys(data || {}).join(', ') || 'none';
+    throw new Error(`Vidlink response has no MPD playlist (available fields: ${fields})`);
+  }
   return {
-    url: stream.playlist,
-    type: stream.deliveryType || stream.type,
-    headers: stream.playlistHeaders || {}
+    url,
+    type: stream?.deliveryType || stream?.type || (url.includes('.mpd') ? 'dash' : ''),
+    headers: stream?.playlistHeaders || data?.playlistHeaders || {}
   };
 }
 
