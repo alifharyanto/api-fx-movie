@@ -75,7 +75,7 @@ function fetchUpstream(url, redirects = 0) {
   });
 }
 
-function rewriteM3u8(body, url) {
+function rewriteMpd(body, url) {
   const base = url.split('?')[0];
   const baseDir = base.substring(0, base.lastIndexOf('/') + 1);
   const origin = new URL(url).origin;
@@ -100,14 +100,14 @@ module.exports = async function handler(req, res) {
     try {
       const upstream = await fetchUpstream(url);
       const ct = (upstream.headers['content-type'] || '').toLowerCase();
-      const isM3u8 = ct.includes('mpegurl') || ct.includes('m3u8') || /\.m3u8?(\?|$)/i.test(url.split('?')[0]);
+      const isMpd = ct.includes('dash+xml') || ct.includes('mpd') || /\.mpd(\?|$)/i.test(url.split('?')[0]);
 
-      if (isM3u8) {
+      if (isMpd) {
         const chunks = [];
         for await (const chunk of upstream) chunks.push(chunk);
         const body = Buffer.concat(chunks).toString('utf8');
-        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
-        return res.end(rewriteM3u8(body, url));
+        res.setHeader('Content-Type', 'application/dash+xml');
+        return res.end(rewriteMpd(body, url));
       } else {
         res.setHeader('Content-Type', ct || 'application/octet-stream');
         if (upstream.headers['content-length']) res.setHeader('Content-Length', upstream.headers['content-length']);
