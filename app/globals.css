@@ -449,6 +449,16 @@ button:focus-visible {
   opacity: 1;
 }
 
+.fx-chrome.visible button,
+.fx-chrome.visible input,
+.fx-chrome.visible .fx-progress-wrap,
+.fx-chrome.visible .fx-side-slider,
+.fx-chrome.visible .fx-side-track {
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
 .fx-chrome:not(.visible),
 .fx-chrome:not(.visible) * {
   pointer-events: none !important;

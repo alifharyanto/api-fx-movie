@@ -603,6 +603,8 @@ export default function StreamPlayer({
   const ratingIntroShownRef = useRef(false);
   const lockHintTimerRef = useRef(null);
   const lastTapRef = useRef({ time: 0, side: '' });
+  const manualHideUntilRef = useRef(0);
+  const lastMousePosRef = useRef({ x: -1, y: -1 });
   const lastSaveRef = useRef(0);
   const lastEventTimeRef = useRef(0);
   const resumeAppliedRef = useRef(false);
@@ -737,6 +739,13 @@ export default function StreamPlayer({
     if (mediaTitle) payload.title = mediaTitle;
     return payload;
   }, [params, mediaTitle]);
+
+  const hideControlsNow = useCallback(() => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = null;
+    manualHideUntilRef.current = Date.now() + 900;
+    setControlsVisible(false);
+  }, []);
 
   const showControls = useCallback((autoHide = true) => {
     setControlsVisible(true);
@@ -1602,26 +1611,14 @@ export default function StreamPlayer({
     showControls(true);
   };
 
-  const onStageTap = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const xRatio = (e.clientX - rect.left) / Math.max(1, rect.width);
-    const side = xRatio < 0.35 ? 'left' : xRatio > 0.65 ? 'right' : 'center';
-    const now = Date.now();
-    const prev = lastTapRef.current;
-
-    if (now - prev.time < 280 && prev.side === side && (side === 'left' || side === 'right')) {
-      lastTapRef.current = { time: 0, side: '' };
-      seekBy(side === 'left' ? -10 : 10);
-      return;
-    }
-
-    lastTapRef.current = { time: now, side };
+  const onStageTap = useCallback(() => {
+    if (!ready || locked || activeModal) return;
     if (controlsVisible && playing) {
-      setControlsVisible(false);
+      hideControlsNow();
     } else {
       showControls(true);
     }
-  };
+  }, [ready, locked, activeModal, controlsVisible, playing, hideControlsNow, showControls]);
 
   const onVideoPlay = () => {
     setPlaying(true);
@@ -1741,7 +1738,15 @@ export default function StreamPlayer({
       ref={shellRef}
       className={`fx-shell ${ready && playing && !controlsVisible && !activeModal && !locked ? 'fx-hide-cursor' : ''}`}
       onPointerMove={(e) => {
-        if (e.pointerType === 'mouse' && ready && !locked && !activeModal) showControls(true);
+        if (e.pointerType !== 'mouse' || !ready || locked || activeModal) return;
+        const prev = lastMousePosRef.current;
+        const dx = Math.abs(e.clientX - prev.x);
+        const dy = Math.abs(e.clientY - prev.y);
+        lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+        // Jangan langsung membuka ulang kontrol jika user baru saja klik untuk menutupnya
+        if (Date.now() < manualHideUntilRef.current) return;
+        if (dx + dy < 12) return;
+        showControls(true);
       }}
       onPointerLeave={() => {
         if (playingRef.current && !modalOpenRef.current && !isDraggingRef.current) {
@@ -1807,7 +1812,10 @@ export default function StreamPlayer({
           role="button"
           tabIndex={-1}
           aria-label="Tampilkan kontrol"
-          onClick={onStageTap}
+          onClick={(e) => {
+            e.stopPropagation();
+            onStageTap();
+          }}
         />
       ) : null}
 
