@@ -1,0 +1,1182 @@
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: #000;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid #e50914;
+  outline-offset: 2px;
+}
+
+.fx-shell {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  background: #000;
+  overflow: hidden;
+}
+
+.fx-shell.fx-hide-cursor {
+  cursor: none;
+}
+
+.fx-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: cover;
+}
+
+.fx-video::cue {
+  background: transparent;
+  color: transparent;
+}
+
+/* Custom Netflix-style transparent subtitle overlay */
+.fx-subtitle-overlay {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: clamp(28px, 6.5vh, 52px);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+  transition: bottom 0.2s ease;
+}
+
+.fx-subtitle-overlay.controls-up {
+  bottom: clamp(90px, 19vh, 118px);
+}
+
+.fx-subtitle-line {
+  max-width: min(820px, 88vw);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: #fff;
+  font-size: clamp(13px, 1.9vw, 22px);
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: 0.005em;
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.92),
+    0 0 6px rgba(0, 0, 0, 0.65);
+}
+
+/* ── Loader / Error / Usage ─────────────────────────────────────────────────── */
+.fx-overlay-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  background: #000;
+}
+
+.fx-overlay-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.3;
+  transform: scale(1.03);
+}
+
+.fx-overlay-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.92) 85%);
+}
+
+.fx-overlay-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 520px;
+}
+
+.fx-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.fx-brand-f {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: #e50914;
+  color: #fff;
+  font-weight: 900;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.fx-spinner {
+  width: 54px;
+  height: 54px;
+  border: 4px solid rgba(255, 255, 255, 0.16);
+  border-top-color: #e50914;
+  border-radius: 50%;
+  animation: fx-spin 0.85s linear infinite;
+}
+
+.fx-spinner-sm {
+  width: 48px;
+  height: 48px;
+}
+
+@keyframes fx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fx-loader-title {
+  margin: 0;
+  font-size: clamp(18px, 2.4vw, 26px);
+  font-weight: 800;
+  color: #fff;
+}
+
+.fx-loader-sub {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.fx-error-title {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 32px);
+  font-weight: 800;
+  color: #fff;
+}
+
+.fx-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.fx-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 24px;
+  border-radius: 6px;
+  background: #e50914;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.fx-btn-primary:hover {
+  background: #f40612;
+}
+
+.fx-btn-primary:active {
+  transform: scale(0.97);
+}
+
+.fx-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 22px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fx-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.fx-error-detail {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.42);
+  z-index: 51;
+}
+
+.fx-usage-code {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #f4f4f5;
+}
+
+.fx-black-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #000;
+  pointer-events: none;
+}
+
+/* ── Content Classification Intro (below top title bar — 6 seconds) ─────────── */
+.fx-rating-intro {
+  position: absolute;
+  top: clamp(74px, 15vh, 92px);
+  left: clamp(22px, 3.2vw, 36px);
+  z-index: 18;
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  max-width: min(460px, 78vw);
+  pointer-events: none;
+  animation: fx-rating-enter 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-rating-intro.is-exiting {
+  animation: fx-rating-life 6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-rating-bar {
+  width: 3px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: #e50914;
+  transform-origin: top;
+  animation: fx-bar-grow 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-rating-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.fx-rating-heading {
+  margin: 0;
+  font-size: clamp(16px, 2.2vw, 22px);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #fff;
+  line-height: 1.15;
+}
+
+.fx-rating-desc {
+  margin: 0;
+  font-size: clamp(12px, 1.5vw, 15px);
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.25;
+}
+
+@keyframes fx-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes fx-rating-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fx-rating-life {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  86% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+/* ── Tap Layer, Buffering & Skip Pulse ──────────────────────────────────────── */
+.fx-tap-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+.fx-buffering {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.fx-pulse-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 14;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 76px;
+  height: 76px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  pointer-events: none;
+  animation: fx-pulse-pop 0.55s ease forwards;
+}
+
+.fx-pulse-badge.left {
+  left: 22%;
+}
+
+.fx-pulse-badge.right {
+  left: 78%;
+}
+
+@keyframes fx-pulse-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.16);
+  }
+}
+
+/* ── Main Netflix Controls Chrome (Screenshot 2) ────────────────────────────── */
+.fx-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.fx-chrome.visible {
+  opacity: 1;
+}
+
+.fx-chrome:not(.visible) .fx-top-bar,
+.fx-chrome:not(.visible) .fx-center-controls,
+.fx-chrome:not(.visible) .fx-bottom-bar {
+  pointer-events: none;
+}
+
+/* Top bar */
+.fx-top-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 18px 24px 42px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.35) 60%, transparent 100%);
+  pointer-events: auto;
+}
+
+.fx-top-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fx-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  color: #fff;
+  transition: background 0.15s ease, transform 0.1s ease;
+  flex-shrink: 0;
+}
+
+.fx-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.fx-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.fx-icon-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.fx-title-group {
+  min-width: 0;
+}
+
+.fx-title {
+  margin: 0;
+  font-size: clamp(15px, 2vw, 20px);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fx-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Center rating buttons (dislike / like / love) */
+.fx-rating-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.fx-rate-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  transition: background 0.15s ease, transform 0.12s ease, color 0.15s ease;
+}
+
+.fx-rate-circle:hover {
+  background: rgba(255, 255, 255, 0.24);
+  transform: scale(1.06);
+}
+
+.fx-rate-circle.active {
+  background: #fff;
+  color: #000;
+}
+
+.fx-rate-circle.active-love {
+  background: #e50914;
+  color: #fff;
+}
+
+.fx-rate-circle svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* Top right icons */
+.fx-top-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Center minimalist Netflix Play/Pause & ±10s (NO filled red circle) */
+.fx-center-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(38px, 11vw, 128px);
+  pointer-events: auto;
+}
+
+.fx-center-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(54px, 7vw, 66px);
+  height: clamp(54px, 7vw, 66px);
+  border-radius: 999px;
+  color: #fff;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.7));
+}
+
+.fx-center-skip:hover {
+  transform: scale(1.08);
+}
+
+.fx-center-skip:active {
+  transform: scale(0.92);
+}
+
+.fx-center-skip svg {
+  width: clamp(44px, 5.8vw, 54px);
+  height: clamp(44px, 5.8vw, 54px);
+}
+
+.fx-center-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(64px, 8vw, 80px);
+  height: clamp(64px, 8vw, 80px);
+  border-radius: 999px;
+  color: #fff;
+  transition: transform 0.12s ease;
+  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.75));
+}
+
+.fx-center-play:hover {
+  transform: scale(1.1);
+}
+
+.fx-center-play:active {
+  transform: scale(0.92);
+}
+
+.fx-center-play svg {
+  width: clamp(48px, 6.5vw, 62px);
+  height: clamp(48px, 6.5vw, 62px);
+}
+
+/* Vertical sliders ONLY for platform=mobile (Left: OS Brightness, Right: Film Volume) */
+.fx-side-slider {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.fx-side-slider.left {
+  left: clamp(16px, 3vw, 28px);
+}
+
+.fx-side-slider.right {
+  right: clamp(16px, 3vw, 28px);
+}
+
+.fx-side-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+}
+
+.fx-side-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.fx-side-track {
+  position: relative;
+  width: 6px;
+  height: clamp(104px, 34vh, 168px);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.32);
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+.fx-side-track::before {
+  content: '';
+  position: absolute;
+  inset: -6px -18px;
+}
+
+.fx-side-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: #fff;
+  pointer-events: none;
+}
+
+/* Bottom dock (Screenshot 2: scrubber + remaining time, centered action strip) */
+.fx-bottom-bar {
+  padding: 40px 24px 18px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.52) 60%, transparent 100%);
+  pointer-events: auto;
+}
+
+.fx-scrubber-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.fx-progress-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.fx-progress-rail {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.34);
+  transition: height 0.12s ease;
+}
+
+.fx-progress-wrap:hover .fx-progress-rail,
+.fx-progress-wrap.dragging .fx-progress-rail {
+  height: 6px;
+}
+
+.fx-progress-buffered {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+
+.fx-progress-played {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: #e50914;
+  pointer-events: none;
+}
+
+.fx-progress-thumb {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #e50914;
+  transform: translate(-50%, -50%) scale(1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  transition: transform 0.12s ease;
+  pointer-events: none;
+}
+
+.fx-progress-wrap:hover .fx-progress-thumb,
+.fx-progress-wrap.dragging .fx-progress-thumb {
+  transform: translate(-50%, -50%) scale(1.18);
+}
+
+.fx-progress-tooltip {
+  position: absolute;
+  bottom: 28px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(16, 16, 18, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.fx-remaining-time {
+  font-size: clamp(13px, 1.6vw, 15px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  padding: 4px 2px;
+}
+
+.fx-remaining-time:hover {
+  color: #fff;
+}
+
+/* Bottom centered actions bar (Netflix style: NO clip, NO brightness) */
+.fx-actions-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 6vw, 72px);
+}
+
+.fx-action-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: clamp(13px, 1.5vw, 15px);
+  font-weight: 700;
+  color: #fff;
+  transition: background 0.15s ease, opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.fx-action-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.fx-action-item svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* ── Lock Screen Mode ───────────────────────────────────────────────────────── */
+.fx-lock-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 34px;
+}
+
+.fx-unlock-pill {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 24px;
+  border-radius: 12px;
+  background: rgba(20, 20, 22, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+}
+
+.fx-unlock-pill svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* ── Full-Screen Split Audio & Subtitles Modal (Screenshot 3) ───────────────── */
+.fx-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  background: rgba(0, 0, 0, 0.94);
+  display: flex;
+  flex-direction: column;
+  padding: clamp(22px, 5vh, 48px) clamp(20px, 6vw, 68px) clamp(18px, 4vh, 32px);
+  animation: fx-fade-in 0.16s ease;
+}
+
+@keyframes fx-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fx-split-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 5vw, 64px);
+  overflow: hidden;
+}
+
+.fx-split-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.fx-split-heading {
+  margin: 0 0 18px;
+  font-size: clamp(19px, 2.4vw, 24px);
+  font-weight: 800;
+  color: #fff;
+  padding-left: 34px;
+}
+
+.fx-split-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 8px;
+}
+
+.fx-split-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.fx-split-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.fx-split-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 6px;
+  text-align: left;
+  font-size: clamp(15px, 1.9vw, 18px);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.68);
+  transition: color 0.14s ease, background 0.14s ease;
+  border-radius: 6px;
+}
+
+.fx-split-item:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.fx-split-item.active {
+  color: #fff;
+  font-weight: 700;
+}
+
+.fx-split-check {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+.fx-split-check svg {
+  width: 20px;
+  height: 20px;
+}
+
+.fx-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 18px;
+}
+
+.fx-pill-cancel {
+  padding: 11px 28px;
+  border-radius: 999px;
+  background: #2b2b2e;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  transition: background 0.15s ease;
+}
+
+.fx-pill-cancel:hover {
+  background: #3a3a3f;
+}
+
+.fx-pill-apply {
+  padding: 11px 30px;
+  border-radius: 999px;
+  background: #fff;
+  color: #000;
+  font-size: 15px;
+  font-weight: 800;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.fx-pill-apply:hover {
+  background: #e5e5e5;
+}
+
+.fx-pill-apply:active {
+  transform: scale(0.96);
+}
+
+/* ── Full-Screen Speed Slider Overlay (Screenshot 4) ────────────────────────── */
+.fx-speed-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  background: rgba(0, 0, 0, 0.92);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: clamp(28px, 6vh, 60px) clamp(28px, 8vw, 120px) clamp(36px, 8vh, 72px);
+  animation: fx-fade-in 0.16s ease;
+}
+
+.fx-speed-close {
+  position: fixed;
+  top: 22px;
+  right: 26px;
+}
+
+.fx-speed-track-wrap {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.fx-speed-bar-bg {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: visible;
+}
+
+.fx-speed-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px 0 0 999px;
+  background: #fff;
+}
+
+.fx-speed-bar-fill.is-max {
+  border-radius: 999px;
+}
+
+.fx-speed-divider {
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 52px;
+  border-radius: 999px;
+  background: #fff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.fx-speed-dot {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.fx-speed-labels {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.fx-speed-label-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 54px;
+  font-size: clamp(14px, 1.9vw, 18px);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+  transition: color 0.14s ease;
+}
+
+.fx-speed-label-btn.active {
+  color: #fff;
+  font-weight: 800;
+}
+
+.fx-speed-normal-tag {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* ── Floating Unmute Fallback ───────────────────────────────────────────────── */
+.fx-unmute-fab {
+  position: absolute;
+  right: 24px;
+  bottom: 108px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: #e50914;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+}
+
+.fx-unmute-fab svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-height: 520px) {
+  .fx-top-bar {
+    padding: 10px 18px 20px;
+  }
+
+  .fx-rating-intro {
+    top: 62px;
+    left: 20px;
+  }
+
+  .fx-bottom-bar {
+    padding: 18px 18px 10px;
+  }
+
+  .fx-scrubber-line {
+    margin-bottom: 6px;
+  }
+}
+
+/* ── Responsive adjustments ─────────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .fx-top-bar {
+    padding: 12px 14px 28px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fx-rating-intro {
+    top: 64px;
+    left: 16px;
+  }
+
+  .fx-rating-group {
+    display: none;
+  }
+
+  .fx-bottom-bar {
+    padding: 26px 14px 12px;
+  }
+
+  .fx-actions-bar {
+    gap: 10px;
+  }
+
+  .fx-action-item {
+    padding: 6px 8px;
+    font-size: 12px;
+    gap: 6px;
+  }
+
+  .fx-split-grid {
+    gap: 16px;
+  }
+
+  .fx-split-heading {
+    padding-left: 26px;
+    margin-bottom: 10px;
+  }
+
+  .fx-unmute-fab {
+    right: 14px;
+    bottom: 92px;
+  }
+}

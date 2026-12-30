@@ -1,76 +1,85 @@
-![Example](example.gif)
+# FX Movie Stream Server & Custom Embed Player
 
-# 🎬 Zenith Movies (Ad-Free Scraper)
+Server proxy DASH/HLS sekaligus **custom embed player bergaya Netflix** untuk ekosistem **FX Movie** (`fx-movie-apk`, `fx-movie-desktop`, dan web).
 
-A simple movie streaming frontend that pulls video sources using scripts originally based on Vidlink. This version removes ads and provides a clean, minimal playback experience.
+## Menjalankan Lokal
 
-## 🚀 Features
-
-* 🎥 Stream movies directly in-browser
-* ⚡ Fast loading using HLS streams
-* 🚫 No ads (cleaned version of original scripts)
-* 🌐 Deployed easily with Vercel
-* 🔗 Simple URL-based playback system
-
-## 🧠 How It Works
-
-This project uses a scraping/proxy approach to retrieve video streams and display them in a native HTML5 player.
-
-Example:
-
-```
-https://your-site.vercel.app/?id=550
+```bash
+npm install
+npm run dev
 ```
 
-* `id` = Movie ID (typically from TMDB or similar source)
-* The app fetches and injects the stream into a video player
-* Playback is handled using HLS
+## Format URL Embed
 
-## 📁 Project Structure
+- **Film:** `/embed/movie/{tmdbId}` atau `/?id={tmdbId}`
+- **Serial / Anime:** `/embed/tv/{tmdbId}/{season}/{episode}` atau `/?id={tmdbId}&s={season}&e={episode}`
 
+### Query Opsional
+| Param | Contoh | Fungsi |
+|---|---|---|
+| `t` / `startAt` | `?t=120` | Lanjutkan dari detik tertentu (prioritas lebih tinggi dari `localStorage`) |
+| `title` | `?title=Furiosa` | Override judul di header player |
+| `lang` | `?lang=id` / `en` | Bahasa UI & metadata TMDB (default `id`) |
+| `sub` | `?sub=id` / `en` / `off` | Pilih subtitle otomatis jika tersedia |
+| `platform` | `?platform=mobile` / `desktop` / `desktop-web` | Khusus `mobile`: memunculkan slider vertikal kiri (cahaya OS via event `brightness`) & kanan (suara film). Di `desktop` / `desktop-web` kedua slider disembunyikan |
+| `userRating` | `?userRating=like` / `love` / `dislike` | Status tombol rating awal dari akun user |
+| `autoplay` | `?autoplay=1` / `0` | Autoplay saat siap (default `1`) |
+| `muted` | `?muted=0` / `1` | Mulai bersuara atau mute (default `0` — langsung bersuara) |
+
+## Fitur Player Custom
+- Kontrol penuh custom (tanpa kontrol default `<video>` browser): Play/Pause, `-10d` / `+10d`, timeline scrub + preview waktu, volume slider, fullscreen.
+- **Autoplay langsung bersuara** (dengan fallback tombol `Aktifkan Suara` hanya jika browser ketat memblokir autoplay bersuara).
+- **Lanjutkan durasi terakhir** otomatis lewat `?t=` atau `localStorage` (`fx_movie_embed_progress_v1`), lengkap dengan toast `Dilanjutkan dari ...` + tombol `Mulai dari awal`.
+- Menu **Kualitas** (Auto / resolusi DASH & HLS), **Subtitle** (SRT/VTT + auto-convert WebVTT), **Audio Track**, dan **Kecepatan** (`0.5x` – `2x`).
+- Pintasan keyboard (`Space`/`K`, `ArrowLeft`/`J`, `ArrowRight`/`L`, `ArrowUp`/`ArrowDown`, `M`, `F`, `Esc`) & double-tap kiri/kanan di layar sentuh.
+- Menggunakan paket lokal `dashjs` & `hls.js` tanpa bergantung pada CDN eksternal.
+
+## Download Offline (Khusus Desktop & Mobile — Diblokir di Web)
+
+Endpoint: `GET /api/download?id={tmdbId}&s={season}&e={episode}&platform={desktop|mobile}&quality=720p&lang=id`
+
+- Hanya menerima `platform=desktop` (alias: `windows`, `electron`) atau `platform=mobile` (alias: `android`, `ios`).
+- Untuk `web`, `desktop-web`, `mobile-web`, atau tanpa `platform`, server otomatis mengembalikan **`403 DOWNLOAD_NOT_SUPPORTED_ON_WEB`**.
+- Mengembalikan manifest unduhan berisi daftar segmen video, audio, dan subtitle via proxy internal (`/api/proxy/...`) agar aplikasi client menyimpannya secara lokal (bukan `.mp4`).
+
+## Event Bridge (`postMessage`)
+
+Player mengirim event ke `window.parent.postMessage` dan `window.ReactNativeWebView.postMessage`:
+
+```json
+{
+  "type": "PLAYER_EVENT",
+  "data": {
+    "event": "ready | play | pause | seeked | ended | timeupdate | error | back | fullscreen",
+    "currentTime": 124.5,
+    "duration": 7200,
+    "mtmdbId": 550,
+    "mediaType": "movie",
+    "season": 1,
+    "episode": 1,
+    "title": "Fight Club"
+  }
+}
 ```
-/
-├── index.html        # Main frontend
-├── script.js         # Handles fetching + playback
-├── style.css         # Basic styling
-└── /api              # Serverless functions (proxy/scraper logic)
+
+Perintah dari parent app (`PLAYER_COMMAND`): `{ "type": "PLAYER_COMMAND", "action": "play | pause | toggle | seek | setMuted | setVolume | setSpeed", "value": ... }`.
+
+## Struktur Proyek
+
+```text
+app/
+  api/                                 Proxy & lookup stream (Range + CORS)
+  embed/
+    movie/[id]/page.js                 Route embed film
+    tv/[id]/[season]/[episode]/page.js Route embed serial/anime
+  globals.css                          Styling player custom Netflix-style
+  layout.js                            Root layout
+  page.js                              Entry query string (?id=...)
+components/
+  StreamPlayer.js                      Custom DASH/HLS player component
+lib/
+  next-legacy-adapter.js               Node stream adapter
+  stream-api.js                        WASM resolver & MPD/HLS proxy
+api/
+  fu.wasm / script.js                  Runtime resolver stream
 ```
-
-## 🛠️ Deployment (Vercel)
-
-1. Clone or fork this repo
-2. Go to https://vercel.com
-3. Click **"Add New Project"**
-4. Import your repo
-5. Deploy (no config needed)
-
-Once deployed, your site will be live instantly.
-
-## ⚠️ Important Notes
-
-* This project is for **educational purposes only**
-* Streaming copyrighted content without permission may violate laws in your country
-* The original scripts were modified to remove ads, but credit belongs to their respective creators
-
-## 📌 Usage
-
-Just open:
-
-```
-https://your-vercel-url.vercel.app/?id=MOVIE_ID
-```
-
-That’s it. No accounts, no UI clutter — just press play.
-
-## 💡 Future Improvements
-
-* Custom video player UI
-* Subtitles support
-* TV / remote-friendly controls
-* Better error handling
-
----
-
-## ⭐ Support
-
-If you like this project, consider giving it a star ⭐ on GitHub!

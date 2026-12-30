@@ -2,9 +2,16 @@
   "name": "vidlink-fetcher",
   "version": "1.0.0",
   "scripts": {
-    "start": "node server.js"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
   },
   "dependencies": {
-    "libsodium-wrappers": "*"
+    "dashjs": "^5.3.0",
+    "hls.js": "^1.7.5",
+    "libsodium-wrappers": "*",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
