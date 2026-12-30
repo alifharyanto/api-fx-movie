@@ -63,13 +63,12 @@ async function getStream(id, season, episode) {
     const available = Object.keys(qualities)
       .sort((a, b) => Number(b) - Number(a))
       .map(key => qualities[key])
-      .filter(item => item?.url);
-    const quality = available.find(item => /\.mpd(?:\?|$)/i.test(item.url)) || available[0];
+      .filter(item => item?.url && /\.mpd(?:\?|$)/i.test(item.url));
+    const quality = available[0];
     if (quality) return quality.url;
   }
-  if (playlist) return playlist;
 
-  throw new Error('No playable stream in Vidlink response');
+  throw new Error('Vidlink did not return an MPD stream for this title');
 }
 
 // ── HLS upstream fetcher with redirect support ────────────────────────────────
