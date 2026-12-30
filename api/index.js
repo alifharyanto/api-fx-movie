@@ -54,9 +54,20 @@ async function getStream(id, season, episode) {
   });
   if (!res.ok) throw new Error(`vidlink API returned ${res.status}`);
   const data = await res.json();
-  const playlist = data?.stream?.playlist;
-  if (!playlist) throw new Error('No playlist in response');
-  return playlist;
+  const stream = data?.stream;
+  const playlist = stream?.playlist;
+  if (playlist) return playlist;
+
+  const qualities = stream?.qualities;
+  if (qualities && typeof qualities === 'object') {
+    const quality = Object.keys(qualities)
+      .sort((a, b) => Number(b) - Number(a))
+      .map(key => qualities[key])
+      .find(item => item?.url);
+    if (quality) return quality.url;
+  }
+
+  throw new Error('No playable stream in Vidlink response');
 }
 
 // ── HLS upstream fetcher with redirect support ────────────────────────────────
