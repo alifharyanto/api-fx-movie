@@ -592,7 +592,11 @@ export default function StreamPlayer({
   const progressWrapRef = useRef(null);
   const speedWrapRef = useRef(null);
   const brightnessBarRef = useRef(null);
+  const brightnessFillRef = useRef(null);
   const volumeBarRef = useRef(null);
+  const volumeFillRef = useRef(null);
+  const lastBrightnessEmitRef = useRef(0);
+  const controlsVisibleRef = useRef(true);
   const dashRef = useRef(null);
   const hlsRef = useRef(null);
   const trackRef = useRef(null);
@@ -671,6 +675,7 @@ export default function StreamPlayer({
 
   playingRef.current = playing;
   modalOpenRef.current = Boolean(activeModal);
+  controlsVisibleRef.current = controlsVisible;
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
@@ -743,16 +748,23 @@ export default function StreamPlayer({
   const hideControlsNow = useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = null;
-    manualHideUntilRef.current = Date.now() + 900;
-    setControlsVisible(false);
+    manualHideUntilRef.current = Date.now() + 500;
+    if (controlsVisibleRef.current) {
+      controlsVisibleRef.current = false;
+      setControlsVisible(false);
+    }
   }, []);
 
   const showControls = useCallback((autoHide = true) => {
-    setControlsVisible(true);
+    if (!controlsVisibleRef.current) {
+      controlsVisibleRef.current = true;
+      setControlsVisible(true);
+    }
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     if (autoHide && playingRef.current && !modalOpenRef.current && !isDraggingRef.current) {
       hideTimerRef.current = setTimeout(() => {
-        if (playingRef.current && !modalOpenRef.current && !isDraggingRef.current) {
+        if (playingRef.current && !modalOpenRef.current && !isDraggingRef.current && !isVerticalDragRef.current) {
+          controlsVisibleRef.current = false;
           setControlsVisible(false);
         }
       }, 3600);
@@ -1290,15 +1302,22 @@ export default function StreamPlayer({
     [showControls]
   );
 
-  // Khusus platform=mobile: kirim nilai kecerahan (0..1) ke Android APK / OS via bridge
+  // Khusus platform=mobile: update bar langsung di DOM (60/120fps tanpa lag React) + throttle bridge postMessage
   const changeBrightness = useCallback(
-    (nextVal) => {
+    (nextVal, forceEmit = false) => {
       const clamped = Math.max(0.05, Math.min(1, Number(nextVal)));
-      setBrightness(clamped);
-      emitPlayerEvent('brightness', { value: Number(clamped.toFixed(2)), ...eventBasePayload() });
-      showControls(true);
+      if (brightnessFillRef.current) {
+        brightnessFillRef.current.style.height = `${Math.round(clamped * 100)}%`;
+      }
+      const now = Date.now();
+      if (forceEmit || now - lastBrightnessEmitRef.current >= 40) {
+        lastBrightnessEmitRef.current = now;
+        setBrightness(clamped);
+        emitPlayerEvent('brightness', { value: Number(clamped.toFixed(2)), ...eventBasePayload() });
+      }
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     },
-    [eventBasePayload, showControls]
+    [eventBasePayload]
   );
 
   const computeVerticalRatio = (el, clientY) => {
@@ -1340,32 +1359,38 @@ export default function StreamPlayer({
 
   const handleRate = useCallback(
     (choice) => {
-      const next = userRating === choice ? null : choice;
-      setUserRating(next);
-      writeSavedRating(mediaKey, next);
-      emitPlayerEvent('rating', { rating: next, ...eventBasePayload() });
+      setUserRating((prev) => {
+        const next = prev === choice ? null : choice;
+        emitPlayerEvent('rating', { rating: next, ...eventBasePayload() });
 
-      // Sinkronkan langsung ke backend akun bila parent app mengirim kredensial via PLAYER_COMMAND (setAuth)
-      const { apiBase, token } = authRef.current;
-      const numericId = Number(params?.id);
-      if (apiBase && token && Number.isInteger(numericId) && numericId > 0) {
-        fetch(`${apiBase.replace(/\/+$/, '')}/movies/me/ratings`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            mediaType: params?.season ? 'tv' : 'movie',
-            id: numericId,
-            rating: next
-          })
-        }).catch(() => {});
-      }
+        // Defer localStorage write agar perpindahan tombol (Superlike -> Like) langsung 0ms
+        setTimeout(() => writeSavedRating(mediaKey, next), 0);
 
+        // Hanya kirim HTTP langsung jika dibuka standalone (bukan di dalam iframe/WebView app)
+        const isEmbedded = (window.parent && window.parent !== window) || Boolean(window.ReactNativeWebView);
+        if (!isEmbedded) {
+          const { apiBase, token } = authRef.current;
+          const numericId = Number(params?.id);
+          if (apiBase && token && Number.isInteger(numericId) && numericId > 0) {
+            fetch(`${apiBase.replace(/\/+$/, '')}/movies/me/ratings`, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                mediaType: params?.season ? 'tv' : 'movie',
+                id: numericId,
+                rating: next
+              })
+            }).catch(() => {});
+          }
+        }
+        return next;
+      });
       showControls(true);
     },
-    [userRating, mediaKey, params, eventBasePayload, showControls]
+    [mediaKey, params, eventBasePayload, showControls]
   );
 
   const handleCast = useCallback(() => {
@@ -1963,16 +1988,26 @@ export default function StreamPlayer({
                   onPointerMove={(e) => {
                     if (!isVerticalDragRef.current) return;
                     const r = computeVerticalRatio(brightnessBarRef.current, e.clientY);
-                    if (r !== null) changeBrightness(r);
+                    if (r !== null) changeBrightness(r, false);
                   }}
-                  onPointerUp={() => {
+                  onPointerUp={(e) => {
+                    if (isVerticalDragRef.current) {
+                      const r = computeVerticalRatio(brightnessBarRef.current, e.clientY);
+                      if (r !== null) changeBrightness(r, true);
+                    }
                     isVerticalDragRef.current = false;
+                    showControls(true);
                   }}
                   onPointerCancel={() => {
                     isVerticalDragRef.current = false;
+                    showControls(true);
                   }}
                 >
-                  <div className="fx-side-fill" style={{ height: `${Math.round(brightness * 100)}%` }} />
+                  <div
+                    ref={brightnessFillRef}
+                    className="fx-side-fill"
+                    style={{ height: `${Math.round(brightness * 100)}%` }}
+                  />
                 </div>
               </div>
 
@@ -2003,16 +2038,29 @@ export default function StreamPlayer({
                   onPointerMove={(e) => {
                     if (!isVerticalDragRef.current) return;
                     const r = computeVerticalRatio(volumeBarRef.current, e.clientY);
-                    if (r !== null) changeVolume(r);
+                    if (r !== null) {
+                      if (volumeFillRef.current) volumeFillRef.current.style.height = `${Math.round(r * 100)}%`;
+                      if (videoRef.current) {
+                        videoRef.current.volume = r;
+                        videoRef.current.muted = r <= 0.01;
+                      }
+                    }
                   }}
-                  onPointerUp={() => {
+                  onPointerUp={(e) => {
+                    if (isVerticalDragRef.current) {
+                      const r = computeVerticalRatio(volumeBarRef.current, e.clientY);
+                      if (r !== null) changeVolume(r);
+                    }
                     isVerticalDragRef.current = false;
+                    showControls(true);
                   }}
                   onPointerCancel={() => {
                     isVerticalDragRef.current = false;
+                    showControls(true);
                   }}
                 >
                   <div
+                    ref={volumeFillRef}
                     className="fx-side-fill"
                     style={{ height: `${Math.round((muted ? 0 : volume) * 100)}%` }}
                   />
