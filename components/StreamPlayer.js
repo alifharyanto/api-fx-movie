@@ -31,6 +31,8 @@ const TEXT = {
     classificationPrefix: 'KLASIFIKASI',
     defaultAudio: 'Asli [Original]',
     lockedHint: 'Layar Terkunci · Ketuk untuk membuka',
+    watchCredits: 'Tonton Kredit',
+    nextEpisode: 'Episode Berikutnya',
     usageTitle: 'FX Movie Player',
     usageMovie: 'Film:',
     usageTv: 'Serial:',
@@ -58,6 +60,8 @@ const TEXT = {
     classificationPrefix: 'RATED',
     defaultAudio: 'Original',
     lockedHint: 'Screen Locked · Tap to unlock',
+    watchCredits: 'Watch Credits',
+    nextEpisode: 'Next Episode',
     usageTitle: 'FX Movie Player',
     usageMovie: 'Movie:',
     usageTv: 'TV Episode:',
@@ -597,6 +601,8 @@ export default function StreamPlayer({
   const volumeFillRef = useRef(null);
   const lastBrightnessEmitRef = useRef(0);
   const controlsVisibleRef = useRef(true);
+  const userRatingRef = useRef(null);
+  const lastUiTimeUpdateRef = useRef(0);
   const dashRef = useRef(null);
   const hlsRef = useRef(null);
   const trackRef = useRef(null);
@@ -673,9 +679,14 @@ export default function StreamPlayer({
   const [draftAudio, setDraftAudio] = useState('default');
   const [engineType, setEngineType] = useState('');
 
+  // State khusus Netflix "Next Episode" (hanya serial/drakor/anime)
+  const [nextEpisodeInfo, setNextEpisodeInfo] = useState(null); // { season, episode, name } | null
+  const [nextEpDismissed, setNextEpDismissed] = useState(false);
+  const [nextEpCountdown, setNextEpCountdown] = useState(null); // null | 0..8 detik saat ended
+  const nextEpTimerRef = useRef(null);
+
   playingRef.current = playing;
   modalOpenRef.current = Boolean(activeModal);
-  controlsVisibleRef.current = controlsVisible;
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
@@ -724,10 +735,13 @@ export default function StreamPlayer({
 
   useEffect(() => {
     if (params?.userRating !== undefined && params.userRating !== null) {
+      userRatingRef.current = params.userRating;
       setUserRating(params.userRating);
       writeSavedRating(mediaKey, params.userRating);
     } else {
-      setUserRating(readSavedRating(mediaKey));
+      const saved = readSavedRating(mediaKey);
+      userRatingRef.current = saved;
+      setUserRating(saved);
     }
   }, [mediaKey, params?.userRating]);
 
@@ -745,31 +759,50 @@ export default function StreamPlayer({
     return payload;
   }, [params, mediaTitle]);
 
-  const hideControlsNow = useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = null;
-    manualHideUntilRef.current = Date.now() + 500;
-    if (controlsVisibleRef.current) {
-      controlsVisibleRef.current = false;
-      setControlsVisible(false);
+  // Single source of truth untuk visibilitas overlay agar ref & state tidak pernah desync
+  const setOverlayVisible = useCallback((nextVisible) => {
+    const next = Boolean(nextVisible);
+    if (controlsVisibleRef.current !== next) {
+      controlsVisibleRef.current = next;
+      setControlsVisible(next);
     }
   }, []);
 
-  const showControls = useCallback((autoHide = true) => {
-    if (!controlsVisibleRef.current) {
-      controlsVisibleRef.current = true;
-      setControlsVisible(true);
-    }
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    if (autoHide && playingRef.current && !modalOpenRef.current && !isDraggingRef.current) {
-      hideTimerRef.current = setTimeout(() => {
-        if (playingRef.current && !modalOpenRef.current && !isDraggingRef.current && !isVerticalDragRef.current) {
-          controlsVisibleRef.current = false;
-          setControlsVisible(false);
-        }
-      }, 3600);
+  const clearHideTimer = useCallback(() => {
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
     }
   }, []);
+
+  const scheduleAutoHide = useCallback(() => {
+    clearHideTimer();
+    if (playingRef.current && !modalOpenRef.current && !isDraggingRef.current && !isVerticalDragRef.current) {
+      hideTimerRef.current = setTimeout(() => {
+        if (playingRef.current && !modalOpenRef.current && !isDraggingRef.current && !isVerticalDragRef.current) {
+          setOverlayVisible(false);
+        }
+      }, 4000);
+    }
+  }, [clearHideTimer, setOverlayVisible]);
+
+  const hideControlsNow = useCallback(() => {
+    clearHideTimer();
+    manualHideUntilRef.current = Date.now() + 800;
+    setOverlayVisible(false);
+  }, [clearHideTimer, setOverlayVisible]);
+
+  const showControls = useCallback(
+    (autoHide = true) => {
+      setOverlayVisible(true);
+      if (autoHide) {
+        scheduleAutoHide();
+      } else {
+        clearHideTimer();
+      }
+    },
+    [setOverlayVisible, scheduleAutoHide, clearHideTimer]
+  );
 
   const triggerPulse = useCallback((kind) => {
     if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
@@ -858,15 +891,66 @@ export default function StreamPlayer({
       });
 
     if (isTv) {
+      setNextEpisodeInfo(null);
+      setNextEpDismissed(false);
+      setNextEpCountdown(null);
+      if (nextEpTimerRef.current) {
+        clearInterval(nextEpTimerRef.current);
+        nextEpTimerRef.current = null;
+      }
+
+      const curSeason = Math.max(1, Number(params.season) || 1);
+      const curEp = Math.max(1, Number(params.episode) || 1);
+
       fetch(
-        `https://api.themoviedb.org/3/tv/${params.id}/season/${params.season}/episode/${params.episode}?api_key=${TMDB_KEY}&language=${langCode}`
+        `https://api.themoviedb.org/3/tv/${params.id}/season/${curSeason}/episode/${curEp}?api_key=${TMDB_KEY}&language=${langCode}`
       )
         .then((r) => r.json())
         .then((ep) => {
-          const label = `S${params.season}:E${params.episode}`;
+          const label = `S${curSeason}:E${curEp}`;
           setMediaSubtitle(ep?.name ? `${label} · ${ep.name}` : label);
         })
         .catch(() => {});
+
+      // Cari episode berikutnya secara nyata di TMDB (jika episode terakhir season, cek Season+1 Ep 1)
+      fetch(`https://api.themoviedb.org/3/tv/${params.id}/season/${curSeason}?api_key=${TMDB_KEY}&language=${langCode}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((seasonData) => {
+          const eps = Array.isArray(seasonData?.episodes) ? seasonData.episodes : [];
+          const nextInSeason = eps.find((item) => Number(item?.episode_number) === curEp + 1);
+          if (nextInSeason) {
+            setNextEpisodeInfo({
+              season: curSeason,
+              episode: curEp + 1,
+              name: nextInSeason.name || ''
+            });
+            return;
+          }
+          return fetch(
+            `https://api.themoviedb.org/3/tv/${params.id}/season/${curSeason + 1}?api_key=${TMDB_KEY}&language=${langCode}`
+          )
+            .then((r) => (r.ok ? r.json() : null))
+            .then((nextSeasonData) => {
+              const nextEps = Array.isArray(nextSeasonData?.episodes) ? nextSeasonData.episodes : [];
+              const firstNext = nextEps.find((item) => Number(item?.episode_number) === 1);
+              if (firstNext) {
+                setNextEpisodeInfo({
+                  season: curSeason + 1,
+                  episode: 1,
+                  name: firstNext.name || ''
+                });
+              } else {
+                setNextEpisodeInfo(null);
+              }
+            });
+        })
+        .catch(() => {
+          setNextEpisodeInfo(null);
+        });
+    } else {
+      setNextEpisodeInfo(null);
+      setNextEpDismissed(false);
+      setNextEpCountdown(null);
     }
   }, [params]);
 
@@ -1050,8 +1134,8 @@ export default function StreamPlayer({
         maybeAutoSubtitle();
         setReady(true);
         setLoading(false);
-        // Hide controls briefly at start so the 5s Netflix classification intro shines cleanly
-        setControlsVisible(false);
+        // Sembunyikan kontrol saat start agar intro klasifikasi 6 detik tampil bersih
+        setOverlayVisible(false);
         emitPlayerEvent('ready', {
           currentTime: video.currentTime || targetStartRef.current || 0,
           duration: video.duration || 0,
@@ -1358,39 +1442,38 @@ export default function StreamPlayer({
   }, [persistProgress, eventBasePayload]);
 
   const handleRate = useCallback(
-    (choice) => {
-      setUserRating((prev) => {
-        const next = prev === choice ? null : choice;
-        emitPlayerEvent('rating', { rating: next, ...eventBasePayload() });
+    (choice, e) => {
+      e?.stopPropagation?.();
+      const next = userRatingRef.current === choice ? null : choice;
+      userRatingRef.current = next;
+      setUserRating(next);
+      emitPlayerEvent('rating', { rating: next, ...eventBasePayload() });
+      setTimeout(() => writeSavedRating(mediaKey, next), 0);
 
-        // Defer localStorage write agar perpindahan tombol (Superlike -> Like) langsung 0ms
-        setTimeout(() => writeSavedRating(mediaKey, next), 0);
-
-        // Hanya kirim HTTP langsung jika dibuka standalone (bukan di dalam iframe/WebView app)
-        const isEmbedded = (window.parent && window.parent !== window) || Boolean(window.ReactNativeWebView);
-        if (!isEmbedded) {
-          const { apiBase, token } = authRef.current;
-          const numericId = Number(params?.id);
-          if (apiBase && token && Number.isInteger(numericId) && numericId > 0) {
-            fetch(`${apiBase.replace(/\/+$/, '')}/movies/me/ratings`, {
-              method: 'PUT',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`
-              },
-              body: JSON.stringify({
-                mediaType: params?.season ? 'tv' : 'movie',
-                id: numericId,
-                rating: next
-              })
-            }).catch(() => {});
-          }
+      // Hanya kirim HTTP langsung jika dibuka standalone (bukan di dalam iframe/WebView app)
+      const isEmbedded = (window.parent && window.parent !== window) || Boolean(window.ReactNativeWebView);
+      if (!isEmbedded) {
+        const { apiBase, token } = authRef.current;
+        const numericId = Number(params?.id);
+        if (apiBase && token && Number.isInteger(numericId) && numericId > 0) {
+          fetch(`${apiBase.replace(/\/+$/, '')}/movies/me/ratings`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              mediaType: params?.season ? 'tv' : 'movie',
+              id: numericId,
+              rating: next
+            })
+          }).catch(() => {});
         }
-        return next;
-      });
-      showControls(true);
+      }
+
+      scheduleAutoHide();
     },
-    [mediaKey, params, eventBasePayload, showControls]
+    [mediaKey, params, eventBasePayload, scheduleAutoHide]
   );
 
   const handleCast = useCallback(() => {
@@ -1525,6 +1608,7 @@ export default function StreamPlayer({
           break;
         case 'setRating': {
           const norm = normalizeUserRating(msg.value);
+          userRatingRef.current = norm;
           setUserRating(norm);
           writeSavedRating(mediaKey, norm);
           break;
@@ -1638,12 +1722,12 @@ export default function StreamPlayer({
 
   const onStageTap = useCallback(() => {
     if (!ready || locked || activeModal) return;
-    if (controlsVisible && playing) {
+    if (controlsVisibleRef.current && playingRef.current) {
       hideControlsNow();
     } else {
       showControls(true);
     }
-  }, [ready, locked, activeModal, controlsVisible, playing, hideControlsNow, showControls]);
+  }, [ready, locked, activeModal, hideControlsNow, showControls]);
 
   const onVideoPlay = () => {
     setPlaying(true);
@@ -1672,14 +1756,18 @@ export default function StreamPlayer({
     if (!video || isDraggingRef.current) return;
     const cur = video.currentTime;
     const dur = video.duration;
-    setCurrentTime(cur);
-    if (Number.isFinite(dur) && dur > 0) setDuration(dur);
-    if (video.buffered && video.buffered.length > 0) {
-      setBufferedEnd(video.buffered.end(video.buffered.length - 1));
+    const now = Date.now();
+    // Batasi re-render React ~4x/detik max agar interaksi klik/geser tetap ringan 60fps
+    if (now - lastUiTimeUpdateRef.current >= 250) {
+      lastUiTimeUpdateRef.current = now;
+      setCurrentTime(cur);
+      if (Number.isFinite(dur) && dur > 0) setDuration(dur);
+      if (video.buffered && video.buffered.length > 0) {
+        setBufferedEnd(video.buffered.end(video.buffered.length - 1));
+      }
     }
     persistProgress(false);
 
-    const now = Date.now();
     if (now - lastEventTimeRef.current >= 1500) {
       lastEventTimeRef.current = now;
       emitPlayerEvent('timeupdate', {
@@ -1702,6 +1790,40 @@ export default function StreamPlayer({
     });
   };
 
+  const clearNextEpCountdown = useCallback(() => {
+    if (nextEpTimerRef.current) {
+      clearInterval(nextEpTimerRef.current);
+      nextEpTimerRef.current = null;
+    }
+    setNextEpCountdown(null);
+  }, []);
+
+  const goToNextEpisode = useCallback(() => {
+    if (!nextEpisodeInfo || !params?.id) return;
+    clearNextEpCountdown();
+    clearProgressEntry(mediaKey);
+    emitPlayerEvent('nextepisode', {
+      mtmdbId: Number(params.id) || params.id,
+      mediaType: 'tv',
+      season: Number(params.season) || 1,
+      episode: Number(params.episode) || 1,
+      nextSeason: nextEpisodeInfo.season,
+      nextEpisode: nextEpisodeInfo.episode,
+      title: mediaTitle || undefined
+    });
+    setNextEpDismissed(false);
+    setParams((prev) =>
+      prev
+        ? {
+            ...prev,
+            season: String(nextEpisodeInfo.season),
+            episode: String(nextEpisodeInfo.episode),
+            startAt: 0
+          }
+        : prev
+    );
+  }, [nextEpisodeInfo, params, mediaKey, mediaTitle, clearNextEpCountdown]);
+
   const onVideoEnded = () => {
     setPlaying(false);
     setBuffering(false);
@@ -1712,13 +1834,45 @@ export default function StreamPlayer({
       duration: videoRef.current?.duration || 0,
       ...eventBasePayload()
     });
+
+    // Jalankan hitungan mundur ala Netflix saat episode selesai jika masih ada episode selanjutnya
+    if (params?.season && nextEpisodeInfo && !nextEpDismissed) {
+      clearNextEpCountdown();
+      let left = 8;
+      setNextEpCountdown(left);
+      nextEpTimerRef.current = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          goToNextEpisode();
+        } else {
+          setNextEpCountdown(left);
+        }
+      }, 1000);
+    }
   };
+
+  useEffect(() => {
+    return () => {
+      if (nextEpTimerRef.current) clearInterval(nextEpTimerRef.current);
+    };
+  }, []);
 
   const playedPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, Math.max(0, (bufferedEnd / duration) * 100)) : 0;
   const remainingSec = Math.max(0, duration - currentTime);
   const speedIdx = Math.max(0, SPEED_STOPS.indexOf(playbackRate));
   const speedPct = (speedIdx / (SPEED_STOPS.length - 1)) * 100;
+
+  // Tampilkan tombol Next Episode Netflix saat episode serial hampir selesai (~95% / sisa <= 45 detik)
+  const isNearEnd =
+    Boolean(params?.season && nextEpisodeInfo) &&
+    duration > 20 &&
+    (nextEpCountdown !== null ||
+      currentTime / duration >= 0.95 ||
+      remainingSec <= (duration > 300 ? 45 : 15));
+  const showNextEpisodePrompt = ready && !error && !activeModal && !locked && isNearEnd && !nextEpDismissed;
+  const nextEpFillPct =
+    nextEpCountdown !== null ? Math.min(100, Math.max(0, ((8 - nextEpCountdown) / 8) * 100)) : 100;
 
   const qualityLabel =
     selectedQuality === 'auto'
@@ -1765,18 +1919,11 @@ export default function StreamPlayer({
       onPointerMove={(e) => {
         if (e.pointerType !== 'mouse' || !ready || locked || activeModal) return;
         const prev = lastMousePosRef.current;
-        const dx = Math.abs(e.clientX - prev.x);
-        const dy = Math.abs(e.clientY - prev.y);
         lastMousePosRef.current = { x: e.clientX, y: e.clientY };
-        // Jangan langsung membuka ulang kontrol jika user baru saja klik untuk menutupnya
+        if (prev.x < 0) return;
         if (Date.now() < manualHideUntilRef.current) return;
-        if (dx + dy < 12) return;
+        if (Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y) < 20) return;
         showControls(true);
-      }}
-      onPointerLeave={() => {
-        if (playingRef.current && !modalOpenRef.current && !isDraggingRef.current) {
-          setControlsVisible(false);
-        }
       }}
     >
       <video
@@ -1907,7 +2054,7 @@ export default function StreamPlayer({
               <button
                 type="button"
                 className={`fx-rate-circle ${userRating === 'dislike' ? 'active' : ''}`}
-                onClick={() => handleRate('dislike')}
+                onClick={(e) => handleRate('dislike', e)}
                 aria-label="Tidak suka"
               >
                 <IconThumbsDown filled={userRating === 'dislike'} />
@@ -1915,7 +2062,7 @@ export default function StreamPlayer({
               <button
                 type="button"
                 className={`fx-rate-circle ${userRating === 'like' ? 'active' : ''}`}
-                onClick={() => handleRate('like')}
+                onClick={(e) => handleRate('like', e)}
                 aria-label="Suka"
               >
                 <IconThumbsUp filled={userRating === 'like'} />
@@ -1923,7 +2070,7 @@ export default function StreamPlayer({
               <button
                 type="button"
                 className={`fx-rate-circle ${userRating === 'love' ? 'active-love' : ''}`}
-                onClick={() => handleRate('love')}
+                onClick={(e) => handleRate('love', e)}
                 aria-label="Sangat suka"
               >
                 <IconDoubleThumbsUp filled={userRating === 'love'} />
@@ -1937,10 +2084,12 @@ export default function StreamPlayer({
               <button
                 type="button"
                 className="fx-icon-btn"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   setLocked(true);
                   setShowUnlockBtn(true);
-                  setControlsVisible(false);
+                  setOverlayVisible(false);
+                  clearHideTimer();
                   if (lockHintTimerRef.current) clearTimeout(lockHintTimerRef.current);
                   lockHintTimerRef.current = setTimeout(() => setShowUnlockBtn(false), 2500);
                 }}
@@ -1979,14 +2128,20 @@ export default function StreamPlayer({
                   aria-valuemax={100}
                   aria-valuenow={Math.round(brightness * 100)}
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
                     isVerticalDragRef.current = true;
+                    clearHideTimer();
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     const r = computeVerticalRatio(brightnessBarRef.current, e.clientY);
-                    if (r !== null) changeBrightness(r);
+                    if (r !== null) changeBrightness(r, true);
+                  }}
+                  onTouchMove={(e) => {
+                    e.preventDefault();
                   }}
                   onPointerMove={(e) => {
                     if (!isVerticalDragRef.current) return;
+                    e.preventDefault();
                     const r = computeVerticalRatio(brightnessBarRef.current, e.clientY);
                     if (r !== null) changeBrightness(r, false);
                   }}
@@ -2029,14 +2184,27 @@ export default function StreamPlayer({
                   aria-valuemax={100}
                   aria-valuenow={Math.round((muted ? 0 : volume) * 100)}
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
                     isVerticalDragRef.current = true;
+                    clearHideTimer();
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     const r = computeVerticalRatio(volumeBarRef.current, e.clientY);
-                    if (r !== null) changeVolume(r);
+                    if (r !== null) {
+                      if (volumeFillRef.current) volumeFillRef.current.style.height = `${Math.round(r * 100)}%`;
+                      if (videoRef.current) {
+                        videoRef.current.volume = r;
+                        videoRef.current.muted = r <= 0.01;
+                      }
+                      changeVolume(r);
+                    }
+                  }}
+                  onTouchMove={(e) => {
+                    e.preventDefault();
                   }}
                   onPointerMove={(e) => {
                     if (!isVerticalDragRef.current) return;
+                    e.preventDefault();
                     const r = computeVerticalRatio(volumeBarRef.current, e.clientY);
                     if (r !== null) {
                       if (volumeFillRef.current) volumeFillRef.current.style.height = `${Math.round(r * 100)}%`;
@@ -2299,6 +2467,42 @@ export default function StreamPlayer({
               })}
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {/* Tombol "Episode Berikutnya" ala Netflix saat episode serial hampir habis */}
+      {showNextEpisodePrompt ? (
+        <div
+          className={`fx-next-ep-dock ${controlsVisible || !playing ? 'controls-up' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="fx-credits-btn"
+            onClick={() => {
+              clearNextEpCountdown();
+              setNextEpDismissed(true);
+            }}
+          >
+            {t.watchCredits}
+          </button>
+          <button
+            type="button"
+            className={`fx-next-ep-btn ${nextEpCountdown === null ? 'is-solid' : ''}`}
+            onClick={goToNextEpisode}
+          >
+            {nextEpCountdown !== null ? (
+              <div className="fx-next-ep-fill" style={{ width: `${nextEpFillPct}%` }} />
+            ) : null}
+            <span className="fx-next-ep-content">
+              <IconPlay />
+              <span>
+                {nextEpCountdown !== null
+                  ? `${t.nextEpisode} (${nextEpCountdown})`
+                  : t.nextEpisode}
+              </span>
+            </span>
+          </button>
         </div>
       ) : null}
 
