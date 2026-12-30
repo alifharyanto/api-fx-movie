@@ -86,7 +86,9 @@ async function getStream(id, season, episode) {
   return {
     url,
     type: stream?.deliveryType || stream?.type || (url.includes('.mpd') ? 'dash' : ''),
-    headers: stream?.playlistHeaders || data?.playlistHeaders || {}
+    headers: stream?.playlistHeaders || data?.playlistHeaders || {},
+    captions: stream?.captions || [],
+    resolutions: stream?.playbackMetadata?.resolutions || Object.keys(qualities || {})
   };
 }
 
