@@ -7,7 +7,7 @@ const http = require('http');
 
 const REFERER = 'https://vidlink.pro/';
 const ORIGIN  = 'https://vidlink.pro';
-const UA      = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124';
+const UA      = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
 
 // ── WASM singleton (survives warm invocations) ────────────────────────────────
 let wasmReady = false;
@@ -52,7 +52,14 @@ async function getStream(id, season, episode) {
     : `https://vidlink.pro/movie/${id}`;
 
   const res = await fetch(apiUrl, {
-    headers: { Referer: pageReferer, Origin: ORIGIN, 'User-Agent': UA }
+    headers: {
+      Accept: '*/*',
+      'Accept-Language': 'id-ID,id;q=0.9,en-GB;q=0.8,en;q=0.7,en-US;q=0.6',
+      Referer: pageReferer,
+      Origin: ORIGIN,
+      'User-Agent': UA,
+      'x-playback-environment': 'dash-hevc'
+    }
   });
   if (!res.ok) throw new Error(`vidlink API returned ${res.status}`);
   const data = await res.json();
