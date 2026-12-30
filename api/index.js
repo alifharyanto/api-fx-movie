@@ -56,16 +56,18 @@ async function getStream(id, season, episode) {
   const data = await res.json();
   const stream = data?.stream;
   const playlist = stream?.playlist;
-  if (playlist) return playlist;
+  if (playlist && /\.mpd(?:\?|$)/i.test(playlist)) return playlist;
 
   const qualities = stream?.qualities;
   if (qualities && typeof qualities === 'object') {
-    const quality = Object.keys(qualities)
+    const available = Object.keys(qualities)
       .sort((a, b) => Number(b) - Number(a))
       .map(key => qualities[key])
-      .find(item => item?.url);
+      .filter(item => item?.url);
+    const quality = available.find(item => /\.mpd(?:\?|$)/i.test(item.url)) || available[0];
     if (quality) return quality.url;
   }
+  if (playlist) return playlist;
 
   throw new Error('No playable stream in Vidlink response');
 }
