@@ -47,9 +47,12 @@ async function getStream(id, season, episode) {
   const apiUrl = season
     ? `https://vidlink.pro/api/b/tv/${token}/${season}/${episode || 1}?multiLang=0`
     : `https://vidlink.pro/api/b/movie/${token}?multiLang=0`;
+  const pageReferer = season
+    ? `https://vidlink.pro/tv/${id}/${season}/${episode || 1}`
+    : `https://vidlink.pro/movie/${id}`;
 
   const res = await fetch(apiUrl, {
-    headers: { Referer: REFERER, Origin: ORIGIN, 'User-Agent': UA }
+    headers: { Referer: pageReferer, Origin: ORIGIN, 'User-Agent': UA }
   });
   if (!res.ok) throw new Error(`vidlink API returned ${res.status}`);
   const data = await res.json();
@@ -64,7 +67,14 @@ async function getStream(id, season, episode) {
     : mpdQuality?.url;
   if (!url) {
     const fields = Object.keys(stream || {}).join(', ') || Object.keys(data || {}).join(', ') || 'none';
-    throw new Error(`Vidlink response has no MPD playlist (available fields: ${fields})`);
+    const qualityInfo = qualities && typeof qualities === 'object'
+      ? Object.entries(qualities).map(([name, item]) => {
+          let path = '';
+          try { path = item?.url ? new URL(item.url).pathname : ''; } catch {}
+          return `${name}:${item?.type || 'unknown'}:${item?.codecName || 'unknown'}:${item?.resourceId || 'no-resource'}:${path}`;
+        }).join('|')
+      : 'none';
+    throw new Error(`Vidlink response has no MPD playlist (deliveryType: ${stream?.deliveryType || 'unknown'}; fields: ${fields}; qualities: ${qualityInfo})`);
   }
   return {
     url,
