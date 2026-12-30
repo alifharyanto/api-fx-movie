@@ -143,16 +143,18 @@ if (!id) {
     .then(function(r) { return r.json(); })
     .then(function(d) {
       if (d.error) return showErr(d.error);
-      play(d.url);
+      play(d.url, d.headers, d.type);
     })
     .catch(function(err) { showErr(err.message); });
 }
 
-function play(rawUrl) {
+function play(rawUrl, upstreamHeaders, streamType) {
   var v = document.getElementById('v');
-  if (/\.mpd(?:\?|$)/i.test(rawUrl)) {
+  var headers = upstreamHeaders || {};
+  var src = '/api?url=' + encodeURIComponent(rawUrl) + '&headers=' + encodeURIComponent(JSON.stringify(headers));
+  if (streamType === 'dash' || /\.mpd(?:\?|$)/i.test(rawUrl)) {
     var dash = dashjs.MediaPlayer().create();
-    dash.initialize(v, rawUrl, true);
+    dash.initialize(v, src, true);
     dash.on(dashjs.MediaPlayer.events.STREAM_INITIALIZED, function() {
       showPlayer();
       v.play().catch(function(){});
@@ -163,7 +165,6 @@ function play(rawUrl) {
     return;
   }
 
-  var src = '/api?url=' + encodeURIComponent(rawUrl);
   if (Hls.isSupported()) {
     var hls = new Hls({ enableWorker: true });
     hls.loadSource(src);

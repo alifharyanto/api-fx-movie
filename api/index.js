@@ -42,7 +42,6 @@ function bootWasm() {
 async function getStream(id, season, episode) {
   await bootWasm();
   const token = globalThis.getAdv(String(id));
-  console.log('TOKEN:', token);
   if (!token) throw new Error('getAdv returned null');
 
   const apiUrl = season
@@ -55,48 +54,48 @@ async function getStream(id, season, episode) {
   if (!res.ok) throw new Error(`vidlink API returned ${res.status}`);
   const data = await res.json();
   const stream = data?.stream;
-  const playlist = stream?.playlist;
-  if (playlist && /\.mpd(?:\?|$)/i.test(playlist)) return playlist;
-
-  const qualities = stream?.qualities;
-  if (qualities && typeof qualities === 'object') {
-    const available = Object.keys(qualities)
-      .sort((a, b) => Number(b) - Number(a))
-      .map(key => qualities[key])
-      .filter(item => item?.url && /\.mpd(?:\?|$)/i.test(item.url));
-    const quality = available[0];
-    if (quality) return quality.url;
-  }
-
-  throw new Error('Vidlink did not return an MPD stream for this title');
+  if (!stream?.playlist) throw new Error('No playlist in Vidlink response');
+  return {
+    url: stream.playlist,
+    type: stream.deliveryType || stream.type,
+    headers: stream.playlistHeaders || {}
+  };
 }
 
 // ── HLS upstream fetcher with redirect support ────────────────────────────────
-function fetchUpstream(url, redirects = 0) {
+function fetchUpstream(url, redirects = 0, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     if (redirects > 5) return reject(new Error('too many redirects'));
     (url.startsWith('https') ? https : http).get(url, {
-      headers: { Referer: REFERER, Origin: ORIGIN, 'User-Agent': UA, Accept: '*/*' }
+      headers: { Referer: REFERER, Origin: ORIGIN, 'User-Agent': UA, Accept: '*/*', ...extraHeaders }
     }, res => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         const loc = res.headers.location;
-        return resolve(fetchUpstream(loc.startsWith('http') ? loc : new URL(loc, url).href, redirects + 1));
+        return resolve(fetchUpstream(loc.startsWith('http') ? loc : new URL(loc, url).href, redirects + 1, extraHeaders));
       }
       resolve(res);
     }).on('error', reject);
   });
 }
 
-function rewriteMpd(body, url) {
-  const base = url.split('?')[0];
-  const baseDir = base.substring(0, base.lastIndexOf('/') + 1);
+function proxyToken(origin, headers) {
+  return Buffer.from(JSON.stringify({ origin, headers })).toString('base64url');
+}
+
+function rewriteMpd(body, url, headers) {
   const origin = new URL(url).origin;
-  return body.split('\n').map(line => {
-    const t = line.trim();
-    if (!t || t.startsWith('#')) return line;
-    const abs = t.startsWith('http') ? t : t.startsWith('/') ? origin + t : baseDir + t;
-    return '/api?url=' + encodeURIComponent(abs);
-  }).join('\n');
+  const token = proxyToken(origin, headers);
+  const proxyRoot = `/api/proxy/${token}`;
+  const toProxy = value => {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.startsWith('data:')) return value;
+    const target = new URL(trimmed, url);
+    if (target.origin !== origin) return value;
+    return proxyRoot + target.pathname + target.search;
+  };
+  return body
+    .replace(/(<BaseURL(?:\s+[^>]*)?>)([\s\S]*?)(<\/BaseURL>)/gi, (_, open, value, close) => open + toProxy(value) + close)
+    .replace(/\b(media|initialization|sourceURL|index)=(['"])(.*?)\2/gi, (_, name, quote, value) => `${name}=${quote}${toProxy(value)}${quote}`);
 }
 
 // ── Vercel serverless handler ─────────────────────────────────────────────────
@@ -106,11 +105,38 @@ module.exports = async function handler(req, res) {
   const { searchParams } = new URL(req.url, 'http://localhost');
   const q = Object.fromEntries(searchParams);
 
+  // DASH segment proxy: /api/proxy/<token>/<upstream path>
+  const proxyMatch = req.url.match(/^\/api\/proxy\/([^/?]+)(\/[^?]*)?/);
+  if (proxyMatch) {
+    try {
+      const config = JSON.parse(Buffer.from(proxyMatch[1], 'base64url').toString('utf8'));
+      const incoming = new URL(req.url, 'http://localhost');
+      const target = new URL(proxyMatch[2] || '/', config.origin);
+      target.search = incoming.search;
+      const requestHeaders = { ...(config.headers || {}) };
+      if (req.headers?.range) requestHeaders.Range = req.headers.range;
+      if (req.headers?.['if-range']) requestHeaders['If-Range'] = req.headers['if-range'];
+      const upstream = await fetchUpstream(target.href, 0, requestHeaders);
+      res.statusCode = upstream.statusCode;
+      if (upstream.headers['content-type']) res.setHeader('Content-Type', upstream.headers['content-type']);
+      if (upstream.headers['content-length']) res.setHeader('Content-Length', upstream.headers['content-length']);
+      if (upstream.headers['content-range']) res.setHeader('Content-Range', upstream.headers['content-range']);
+      if (upstream.headers['accept-ranges']) res.setHeader('Accept-Ranges', upstream.headers['accept-ranges']);
+      upstream.pipe(res);
+    } catch (err) {
+      res.statusCode = 502;
+      res.end(err.message);
+    }
+    return;
+  }
+
   // Proxy mode: /api?url=...
   if (q.url) {
-    const url = decodeURIComponent(q.url);
+    const url = q.url;
+    let upstreamHeaders = {};
+    try { upstreamHeaders = q.headers ? JSON.parse(q.headers) : {}; } catch {}
     try {
-      const upstream = await fetchUpstream(url);
+      const upstream = await fetchUpstream(url, 0, upstreamHeaders);
       const ct = (upstream.headers['content-type'] || '').toLowerCase();
       const isMpd = ct.includes('dash+xml') || ct.includes('mpd') || /\.mpd(\?|$)/i.test(url.split('?')[0]);
 
@@ -119,7 +145,7 @@ module.exports = async function handler(req, res) {
         for await (const chunk of upstream) chunks.push(chunk);
         const body = Buffer.concat(chunks).toString('utf8');
         res.setHeader('Content-Type', 'application/dash+xml');
-        return res.end(rewriteMpd(body, url));
+        return res.end(rewriteMpd(body, url, upstreamHeaders));
       } else {
         res.setHeader('Content-Type', ct || 'application/octet-stream');
         if (upstream.headers['content-length']) res.setHeader('Content-Length', upstream.headers['content-length']);
@@ -142,8 +168,8 @@ module.exports = async function handler(req, res) {
 
   res.setHeader('Content-Type', 'application/json');
   try {
-    const url = await getStream(q.id, q.s, q.e);
-    res.end(JSON.stringify({ url }));
+    const stream = await getStream(q.id, q.s, q.e);
+    res.end(JSON.stringify(stream));
   } catch (err) {
     res.statusCode = 500;
     res.end(JSON.stringify({ error: err.message }));
