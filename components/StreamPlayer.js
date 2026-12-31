@@ -32,7 +32,7 @@ const TEXT = {
     defaultAudio: 'Asli [Original]',
     lockedHint: 'Layar Terkunci · Ketuk untuk membuka',
     watchCredits: 'Tonton Kredit',
-    nextEpisode: 'Episode Berikutnya',
+    nextEpisode: 'Episode Selanjutnya',
     usageTitle: 'FX Movie Player',
     usageMovie: 'Film:',
     usageTv: 'Serial:',
@@ -2470,22 +2470,12 @@ export default function StreamPlayer({
         </div>
       ) : null}
 
-      {/* Tombol "Episode Berikutnya" ala Netflix saat episode serial hampir habis */}
+      {/* Tombol tunggal "Episode Selanjutnya" ala Netflix saat episode serial hampir habis */}
       {showNextEpisodePrompt ? (
         <div
           className={`fx-next-ep-dock ${controlsVisible || !playing ? 'controls-up' : ''}`}
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            className="fx-credits-btn"
-            onClick={() => {
-              clearNextEpCountdown();
-              setNextEpDismissed(true);
-            }}
-          >
-            {t.watchCredits}
-          </button>
           <button
             type="button"
             className={`fx-next-ep-btn ${nextEpCountdown === null ? 'is-solid' : ''}`}

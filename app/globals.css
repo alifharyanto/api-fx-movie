@@ -1158,29 +1158,6 @@ button:focus-visible {
   }
 }
 
-.fx-credits-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 44px;
-  padding: 0 20px;
-  border-radius: 4px;
-  background: rgba(24, 24, 26, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background 0.12s ease-out, border-color 0.12s ease-out;
-}
-
-.fx-credits-btn:hover {
-  background: rgba(45, 45, 48, 0.94);
-  border-color: #fff;
-}
-
 .fx-next-ep-btn {
   position: relative;
   display: inline-flex;
